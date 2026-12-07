@@ -13,7 +13,6 @@ const GROUND = '#a3aab8';
 const WALL = '#8a8fa6';
 const WALL_EDGE = '#6f7488';
 const DIVIDER = '#f6f3ec';
-const GOAL = '#35b88a';
 
 export class Renderer2D {
   constructor(canvas, game) {
@@ -54,26 +53,45 @@ export class Renderer2D {
     ctx.fillStyle = SKY;
     ctx.fillRect(0, 0, W, H);
 
-    const p = g.shape.group.position;
     const isTrack = g.gameType === 'track';
-    const scale = isTrack ? this.trackScale : this.mapScale;
-    const originX = W / 2 - p.x * scale;
+    const leader = isTrack
+      ? g.trackRacers.reduce((best, racer) => racer.row > best.row ? racer : best, g.trackRacers[0])
+      : null;
+    const shape = leader ? leader.shape : g.shape;
+    const p = shape.group.position;
+    const scale = isTrack
+      ? Math.min(this.trackScale, (W * 0.92) / (g.laneWidth * 16))
+      : Math.min(this.mapScale, (Math.min(W, H) * 0.86) / Math.max(
+          g.mapGround?.geometry?.parameters?.width || 1,
+          g.mapGround?.geometry?.parameters?.height || 1
+        ));
+    const originX = W / 2;
     // In track mode keep the shape low on screen so the road ahead is visible.
-    const originY = (isTrack ? H * 0.68 : H / 2) - p.z * scale;
+    const originY = isTrack ? H * 0.68 - p.z * scale : H / 2;
     const toX = (wx) => originX + wx * scale;
     const toY = (wz) => originY + wz * scale;
 
     if (isTrack) this._renderTrack(ctx, g, toX, toY, scale);
     else this._renderMap(ctx, g, toX, toY, scale);
 
-    this._drawShape(ctx, toX(p.x), toY(p.z), scale);
+    if (isTrack) {
+      for (const racer of g.trackRacers) {
+        const rp = racer.shape.group.position;
+        this._drawShape(ctx, toX(rp.x), toY(rp.z), scale, racer.shape);
+      }
+    } else {
+      for (const racer of g.mapRacers) {
+        const rp = racer.shape.group.position;
+        this._drawShape(ctx, toX(rp.x), toY(rp.z), scale, racer.shape);
+      }
+    }
   }
 
   _renderTrack(ctx, g, toX, toY, scale) {
     const W = this._w;
     const H = this._h;
     const laneWidth = g.laneWidth || 4;
-    const halfRoad = (laneWidth * 3) / 2; // LANES = [-1, 0, 1]
+    const halfRoad = (laneWidth * 16) / 2;
 
     // Road band (extends full height - the track is effectively endless).
     const roadL = toX(-halfRoad);
@@ -81,12 +99,12 @@ export class Renderer2D {
     ctx.fillStyle = GROUND;
     ctx.fillRect(roadL, 0, roadR - roadL, H);
 
-    // Lane dividers at +-0.5 lane-widths.
+    // Fifteen dividers form sixteen equal racing lanes.
     ctx.strokeStyle = DIVIDER;
     ctx.lineWidth = Math.max(1.5, scale * 0.14);
     ctx.setLineDash([scale * 1.6, scale * 1.1]);
-    for (const off of [-0.5, 0.5]) {
-      const x = toX(off * laneWidth);
+    for (let i = 1; i < 16; i++) {
+      const x = toX((i - 8) * laneWidth);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
@@ -95,18 +113,31 @@ export class Renderer2D {
     ctx.setLineDash([]);
 
     // Obstacles - read position, size and colour straight off the 3D meshes.
-    for (const { mesh } of g.obstaclesByRow.values()) {
-      const size = mesh.geometry.parameters.width * scale;
+    for (const { mesh } of g.obstacles) {
+      const width = mesh.geometry.parameters.width * scale;
+      const depth = mesh.geometry.parameters.depth * scale;
       const cx = toX(mesh.position.x);
       const cy = toY(mesh.position.z);
-      if (cx < -size || cx > W + size || cy < -size || cy > H + size) continue;
+      if (cx < -width || cx > W + width || cy < -depth || cy > H + depth) continue;
       ctx.fillStyle = '#' + mesh.material.color.getHexString();
-      this._roundRect(ctx, cx - size / 2, cy - size / 2, size, size, size * 0.16);
+      this._roundRect(ctx, cx - width / 2, cy - depth / 2, width, depth, Math.min(width, depth) * 0.16);
       ctx.fill();
       ctx.strokeStyle = 'rgba(40,30,30,0.28)';
       ctx.lineWidth = Math.max(1, scale * 0.05);
       ctx.stroke();
     }
+
+    for (const row of [0, g.trackLength]) {
+      const y = toY(-row * g.forwardStep);
+      ctx.strokeStyle = row === 0 ? '#ffffff' : '#222831';
+      ctx.lineWidth = Math.max(3, scale * 0.3);
+      ctx.setLineDash(row === 0 ? [] : [scale, scale]);
+      ctx.beginPath();
+      ctx.moveTo(roadL, y);
+      ctx.lineTo(roadR, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
   }
 
   _renderMap(ctx, g, toX, toY, scale) {
@@ -119,26 +150,68 @@ export class Renderer2D {
       ctx.fillRect(cx - (gp.width * scale) / 2, cy - (gp.height * scale) / 2, gp.width * scale, gp.height * scale);
     }
 
-    // Walls - each mesh's top-down footprint is (width x depth) at (x, z).
-    ctx.fillStyle = WALL;
+    // Thin orthogonal walls outline many separate connected obstacle islands.
     ctx.strokeStyle = WALL_EDGE;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 0.8;
     for (const wall of g.mapWalls) {
       const wp = wall.geometry.parameters;
       const w = wp.width * scale;
       const d = wp.depth * scale;
       const x = toX(wall.position.x) - w / 2;
       const y = toY(wall.position.z) - d / 2;
+      ctx.fillStyle = '#' + wall.material.color.getHexString();
       ctx.fillRect(x, y, w, d);
       ctx.strokeRect(x, y, w, d);
     }
 
-    // Goal marker.
-    if (g.mapGoalMarker) {
-      const r = g.mapGoalMarker.geometry.parameters.radius * scale;
-      const cx = toX(g.mapGoalMarker.position.x);
-      const cy = toY(g.mapGoalMarker.position.z);
-      ctx.fillStyle = GOAL;
+    // Agent mode: once someone has found the goal, its exact traveled route
+    // is shared knowledge - draw it as a fixed gold trail underneath the
+    // per-racer dots, distinguishing "the known route" from "my plan to
+    // reach it". Before discovery there's nothing to draw.
+    if (g.mapStrategy === 'agent' && g.agentGoalKnown && g.agentTrail) {
+      const r = Math.max(2, g.forwardStep * scale * 0.09);
+      ctx.fillStyle = 'rgba(255, 196, 64, 0.65)';
+      for (const cell of g.agentTrail) {
+        const x = toX(g._mapWorldX(cell.fx));
+        const y = toY(g._mapWorldZ(cell.fy));
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // A* planned routes: one dotted colour per racer. Exploration mode has
+    // no precomputed route, so it intentionally draws no dots. Agent mode
+    // reuses the same per-racer dots once a racer has grafted a route onto
+    // the discovered trail (see above).
+    if (g.mapStrategy === 'path' || g.mapStrategy === 'agent' || g.mapStrategy === 'agent2') {
+      for (const racer of g.mapRacers) {
+        if (!racer.path || racer.status === 'reached') continue;
+        const color = '#' + racer.pathColor.getHexString();
+        const radius = Math.max(3, g.forwardStep * scale * 0.16);
+        for (const cell of racer.path.slice(1)) {
+          const x = toX(g._mapWorldX(cell.fx));
+          const y = toY(g._mapWorldZ(cell.fy));
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, radius * 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.96;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Goal markers - one shared goal normally, one per racer in agent2.
+    for (const marker of g.mapGoalMarkers || []) {
+      const r = marker.geometry.parameters.radius * scale;
+      const cx = toX(marker.position.x);
+      const cy = toY(marker.position.z);
+      ctx.fillStyle = '#' + marker.material.color.getHexString();
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -157,7 +230,7 @@ export class Renderer2D {
   // reproduces the exact pattern seen from directly above - all 72 resting
   // patterns (18 square faces x 4 rotations) plus every in-between tumble
   // frame - with no sprite table.
-  _drawShape(ctx, cx, cy, scale) {
+  _drawShape(ctx, cx, cy, scale, rollingShape) {
     const g = this.game;
     const rhombi = g.rhombi;
     if (!rhombi) return;
@@ -170,7 +243,7 @@ export class Renderer2D {
       });
     }
 
-    const q = this._q.copy(g.shape.group.quaternion);
+    const q = this._q.copy(rollingShape.group.quaternion);
     const apothem = g.apothem;
 
     // Contact shadow (roughly the resting silhouette footprint).

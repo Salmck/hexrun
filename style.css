@@ -2,6 +2,16 @@
   box-sizing: border-box;
 }
 
+/* The browser's default [hidden] { display: none } only wins on
+   specificity ties - an ID-selector rule elsewhere that sets its own
+   `display` (several control-bar labels do, to lay themselves out as a
+   flex row) beats it and renders the element anyway despite `hidden` being
+   set. This unconditionally wins instead, so toggling the `hidden`
+   property/attribute from JS always actually hides the element. */
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -86,13 +96,25 @@ html, body {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 8px;
+  column-gap: 10px;
   align-items: center;
+  max-width: min(92vw, 900px);
   background: rgba(20, 24, 31, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(6px);
   padding: 8px 12px;
-  border-radius: 999px;
+  border-radius: 20px;
+}
+
+/* Forces a line break right after it, but only when unhidden (agent mode 4
+   - see main.js syncRacerControl) - every other mode/strategy leaves this
+   hidden (0 width, no break) and just flows as one row like before. */
+#controls-break {
+  flex-basis: 100%;
+  height: 0;
 }
 
 #controls button {
@@ -106,6 +128,8 @@ html, body {
   border-radius: 999px;
   cursor: pointer;
   transition: filter 0.15s ease;
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 #controls button:hover {
@@ -120,30 +144,131 @@ html, body {
   background: #b3c2a8 !important;
 }
 
-#btn-mode {
-  background: #ead9c9 !important;
-}
-
 #btn-reset {
   background: #b9c4d6 !important;
 }
 
-#speed-label {
+#speed-label,
+#racer-label,
+#agent4-mapsize-label,
+#agent4-seed-label,
+#compare-mode-label,
+#compare-prob-label {
   font-size: 12px;
   color: #d8d2c8;
   display: flex;
   align-items: center;
   gap: 6px;
   padding-left: 4px;
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
-#speed-label select {
+#speed-label select,
+#racer-label input,
+#agent4-mapsize-label input,
+#agent4-seed-label input,
+#compare-mode-label select,
+#compare-prob-label input {
   background: rgba(0, 0, 0, 0.3);
   color: #ece6df;
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 6px;
   padding: 3px 6px;
   font-size: 12px;
+}
+
+#racer-label input,
+#agent4-mapsize-label input {
+  width: 44px;
+  text-align: center;
+}
+
+#agent4-seed-label input,
+#compare-prob-label input {
+  width: 68px;
+  text-align: center;
+}
+
+#agent4-color-panel {
+  position: absolute;
+  top: 130px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: min(92vw, 900px);
+  max-height: 40vh;
+  overflow-y: auto;
+  background: rgba(20, 24, 31, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(6px);
+  padding: 10px 14px;
+  border-radius: 16px;
+}
+
+.color-swatch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #d8d2c8;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+  padding: 3px 6px 3px 8px;
+  white-space: nowrap;
+}
+
+.color-swatch input[type="color"] {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.color-swatch input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-swatch input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 5px;
+}
+
+#compare-stats-panel {
+  position: absolute;
+  top: 90px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 168px;
+  background: rgba(20, 24, 31, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(6px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: #d8d2c8;
+  pointer-events: none;
+}
+
+#compare-stats-panel .stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+#compare-stats-panel .stat-row span:last-child {
+  color: #e8b7a0;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 640px) {
@@ -154,4 +279,18 @@ html, body {
   #stats {
     gap: 14px;
   }
+}
+
+#hud h1 { max-width: 260px; }
+#controls { width: min(54vw, 900px); }
+@media (max-width: 1150px) {
+  #controls { top: 76px; width: 94vw; }
+  #compare-stats-panel { top: auto; bottom: 12px; }
+  #agent4-color-panel { top: 235px; }
+}
+@media (max-width: 640px) {
+  #hud { padding: 8px; flex-direction: row; }
+  #hud h1 { font-size: 14px; }
+  #controls { gap: 4px; }
+  #controls button { padding: 5px 8px; }
 }

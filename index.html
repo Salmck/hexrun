@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>翻滚多面体 · 障碍模拟</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Online Configuration Formation: Interactive Simulation</title>
+  <link rel="stylesheet" href="style.css?v=9" />
   <script type="importmap">
     {
       "imports": {
@@ -19,29 +19,91 @@
     <canvas id="scene2d"></canvas>
 
     <header id="hud">
-      <h1>小斜方立方八面体 · 翻滚障碍模拟</h1>
+      <h1>Online Configuration Formation: Interactive Simulation</h1>
       <div id="stats">
-        <div class="stat"><span id="label-a" class="label">前进格数</span><span id="stat-a" class="value">0</span></div>
-        <div class="stat"><span id="label-b" class="label">躲避次数</span><span id="stat-b" class="value">0</span></div>
+        <div class="stat"><span id="label-a" class="label">Occupied targets</span><span id="stat-a" class="value">0</span></div>
+        <div class="stat"><span id="label-b" class="label">Total macro-actions</span><span id="stat-b" class="value">0</span></div>
       </div>
     </header>
 
     <div id="controls">
-      <button id="btn-toggle" type="button">暂停</button>
-      <button id="btn-gametype" type="button">赛道模式</button>
-      <button id="btn-mode" type="button">模式：自动</button>
-      <button id="btn-reset" type="button">重置</button>
+      <button id="btn-toggle" type="button">Resume</button>
+      <button id="btn-reset" type="button">Reset</button>
+      <button id="btn-save-map" type="button" hidden>Save map</button>
+      <button id="btn-open-map" type="button" hidden>Load map</button>
+      <!-- Compare mode only (see main.js syncRacerControl) - exports the
+           current map info + the #compare-stats-panel's own numbers as a
+           two-sheet .xlsx workbook, see Game#exportCompareExcel. -->
+      <button id="btn-export-excel" type="button" hidden>Export data</button>
+      <button id="btn-color-panel" type="button" hidden>Robot colors</button>
+      <input id="open-map-file" type="file" accept="application/json" hidden style="display:none" />
+      <!-- Only unhidden in agent mode 4 or compare mode (see main.js
+           syncRacerControl), where there are enough controls to need a
+           deliberate second row - every other mode/strategy keeps flowing
+           everything into one row exactly as before. -->
+      <div id="controls-break" hidden></div>
+      <label id="racer-label">
+        <span id="racer-label-text">Number of robots</span>
+        <input id="racer-count" type="number" min="1" max="8" step="1" value="4" inputmode="numeric" />
+      </label>
+      <!-- Shared between agent mode 4 and compare mode - which underlying
+           field these read/write (agent4MapSize/agent4Seed vs
+           compareMapSize/compareSeed) depends on which one is active; see
+           main.js syncRacerControl/applyAgent4MapSize/applyAgent4Seed. -->
+      <label id="agent4-mapsize-label" hidden>
+        Map side length (cells)
+        <input id="agent4-mapsize" type="number" min="4" max="40" step="1" value="8" inputmode="numeric" />
+      </label>
+      <label id="agent4-seed-label" hidden>
+        Random seed
+        <input id="agent4-seed" type="number" step="1" value="-1" inputmode="numeric" title="Use -1 for a new random seed each time" />
+      </label>
+      <label id="compare-mode-label" hidden>
+        Planning mode
+        <select id="compare-mode">
+          <option value="a">A</option>
+          <option value="b">B</option>
+          <option value="c">C</option>
+          <option value="d">D</option>
+        </select>
+      </label>
+      <label id="compare-prob-label" hidden>
+        Obstacle-generation probability
+        <input id="compare-prob" type="number" min="0" max="0.6" step="0.01" value="0.32" inputmode="decimal" />
+      </label>
       <label id="speed-label">
-        速度
+        speed
         <select id="speed">
-          <option value="slow">慢</option>
-          <option value="normal" selected>正常</option>
-          <option value="fast">快</option>
+          <option value="slow">Slow</option>
+          <option value="normal" selected>Normal</option>
+          <option value="fast">Fast</option>
         </select>
       </label>
     </div>
+
+    <!-- Only unhidden in agent mode 4 or compare mode (see main.js
+         syncRacerControl), toggled open/closed independently by
+         btn-color-panel. Populated dynamically (one swatch per current
+         racer) by main.js's syncColorPanel. -->
+    <div id="agent4-color-panel" hidden></div>
+
+    <!-- Compare mode only - a small always-on readout of the current run's
+         stats (see main.js's updateCompareStatsPanel, polled on an
+         interval so it keeps advancing/settles correctly even though it
+         isn't driven by Game#onStats). Rows are static; only the values get
+         rewritten. -->
+    <div id="compare-stats-panel" hidden>
+      <div class="stat-row"><span>First-target discovery round</span><span id="compare-stat-discover">--</span></div>
+      <div class="stat-row"><span>Post-discovery completion rounds</span><span id="compare-stat-finish">--</span></div>
+      <div class="stat-row"><span>Vacancy-release events</span><span id="compare-stat-yields">0</span></div>
+      <div class="stat-row"><span>Unreachable targets</span><span id="compare-stat-stuck">0</span></div>
+      <div class="stat-row"><span>Total grid steps</span><span id="compare-stat-steps">0</span></div>
+      <div class="stat-row"><span>Repeated observations</span><span id="compare-stat-repeatvisits">0</span></div>
+      <div class="stat-row"><span>Total rounds</span><span id="compare-stat-ticks">0</span></div>
+      <div class="stat-row"><span>Mean planning time per round (ms)</span><span id="compare-stat-tickms">--</span></div>
+    </div>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=148"></script>
 </body>
 </html>
